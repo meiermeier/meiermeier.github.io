@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Graph</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jsxgraph/distrib/jsxgraph.css">
+<script src="https://cdn.jsdelivr.net/npm/jsxgraph/distrib/jsxgraphcore.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+  #box { width: 100%; height: 100%; }
+  #help { padding: 1.5rem; max-width: 680px; line-height: 1.55; color: #222; }
+  code { background: #f2f2f2; padding: .1em .35em; border-radius: 4px; }
+  a { color: #2980b9; }
+</style>
+</head>
+<body>
+<div id="box" class="jxgbox"></div>
+<script>
+// ---- URL scheme (everything lives in the URL, no stored state) ----
+//   ?f=a*x^2+b;sin(x)      functions, separated by ";"
+//   &s=a:-3:1:3;b:-5:0:5   sliders "name:min:default:max", ";" separated
+//   &bb=-8,8,8,-8          bounding box xmin,ymax,xmax,ymin (optional)
+// -------------------------------------------------------------------
+
+const q = new URLSearchParams(location.search);
+const colors = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#d35400'];
+
+// bounding box
+let bb = [-8, 8, 8, -8];
+if (q.get('bb')) {
+  const p = q.get('bb').split(',').map(Number);
+  if (p.length === 4 && p.every(n => !isNaN(n))) bb = p;
+}
+
+const funcs = (q.get('f') || '').split(';').map(s => s.trim()).filter(Boolean);
+
+if (!funcs.length) {
+  // no function given -> show a short usage note with a live example
+  document.getElementById('box').outerHTML = `<div id="help">
+    <h2>Graph via URL</h2>
+    <p>Encode the whole plot in the query string. Nothing is stored on the server.</p>
+    <ul>
+      <li><code>f</code> — functions, separated by <code>;</code></li>
+      <li><code>s</code> — sliders <code>name:min:default:max</code>, separated by <code>;</code></li>
+      <li><code>bb</code> — bounding box <code>xmin,ymax,xmax,ymin</code> (optional)</li>
+    </ul>
+    <p>Example:
+      <a href="?f=a*x^2+b;a*x&s=a:-3:1:3;b:-5:0:5">
+        ?f=a*x^2+b;a*x&amp;s=a:-3:1:3;b:-5:0:5
+      </a>
+    </p>
+  </div>`;
+} else {
+  const board = JXG.JSXGraph.initBoard('box', {
+    boundingbox: bb, axis: true, showCopyright: false, showNavigation: true
+  });
+
+  const [xmin, ymax, xmax, ymin] = bb;
+  const w = xmax - xmin;
+  const h = ymax - ymin;
+
+  // sliders, stacked in the top-left corner
+  (q.get('s') || '').split(';').map(s => s.trim()).filter(Boolean)
+    .forEach((spec, i) => {
+      const [name, min, def, max] = spec.split(':');
+      const y = ymax - h * 0.06 * (i + 1);
+      board.create('slider',
+        [[xmin + w * 0.05, y], [xmin + w * 0.30, y],
+         [Number(min), Number(def), Number(max)]],
+        { name });
+    });
+
+  // function graphs (parsed by JSXGraph's own math parser, live w.r.t. sliders)
+  funcs.forEach((term, i) => {
+    try {
+      const fn = board.jc.snippet(term, true, 'x', true);
+      board.create('functiongraph', [fn], {
+        strokeColor: colors[i % colors.length], strokeWidth: 2
+      });
+    } catch (e) {
+      console.warn('Bad term skipped:', term, e);
+    }
+  });
+}
+</script>
+</body>
+</html>
